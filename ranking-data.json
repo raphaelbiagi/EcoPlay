@@ -1,0 +1,30 @@
+[
+  {
+    "id": "hero-1",
+    "name": "EcoHero",
+    "score": 320,
+    "status": "finished",
+    "joinedAt": 1789237597276
+  },
+  {
+    "id": "hero-2",
+    "name": "PlanetaVerde",
+    "score": 250,
+    "status": "finished",
+    "joinedAt": 1789233997276
+  },
+  {
+    "id": "hero-3",
+    "name": "GuardiãoDaTerra",
+    "score": 180,
+    "status": "finished",
+    "joinedAt": 1789230397276
+  },
+  {
+    "id": "dydi3jJfDExTuE_NAAAD",
+    "name": "Raphael",
+    "score": 430,
+    "status": "finished",
+    "joinedAt": 1789241237511
+  }
+]

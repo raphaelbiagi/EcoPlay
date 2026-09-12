@@ -5,14 +5,11 @@ import { useRouter } from 'next/navigation';
 import Header from '@/components/ui/Header';
 import FeatureCard from '@/components/ui/FeatureCard';
 import PlayerNameModal from '@/components/ui/PlayerNameModal';
-import PhaseTransition from '@/components/ui/PhaseTransition';
 import { features } from '@/lib/gameData';
 import styles from './page.module.css';
 
 export default function HomePage() {
     const [showModal, setShowModal] = useState(false);
-    const [showLoading, setShowLoading] = useState(false);
-    const [playerName, setPlayerName] = useState('');
     const router = useRouter();
 
     const handleStartClick = () => {
@@ -21,12 +18,8 @@ export default function HomePage() {
 
     const handleConfirmName = (name) => {
         setShowModal(false);
-        setPlayerName(name);
-        setShowLoading(true);
-    };
-
-    const handleLoadingFinish = () => {
-        router.push(`/game?name=${encodeURIComponent(playerName)}`);
+        const trimmed = name?.trim() || 'Jogador';
+        router.push(`/game?name=${encodeURIComponent(trimmed)}`);
     };
 
     return (
@@ -36,10 +29,6 @@ export default function HomePage() {
                     onConfirm={handleConfirmName}
                     onClose={() => setShowModal(false)}
                 />
-            )}
-
-            {showLoading && (
-                <PhaseTransition phase="start" onFinish={handleLoadingFinish} />
             )}
 
             {/* Background Decorations */}
@@ -82,9 +71,6 @@ export default function HomePage() {
                     <button className={styles.startButton} onClick={handleStartClick}>
                         <span>INICIAR JOGO</span>
                         <span className="material-symbols-outlined">play_circle</span>
-                    </button>
-                    <button className={styles.tutorialButton}>
-                        Ver Tutorial
                     </button>
                 </div>
 

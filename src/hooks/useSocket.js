@@ -7,6 +7,8 @@ export function useSocket() {
     const [ranking, setRanking] = useState([]);
     const [isConnected, setIsConnected] = useState(false);
     const socketRef = useRef(null);
+    const pendingPlayerRef = useRef(null);
+    const currentScoreRef = useRef(0);
 
     useEffect(() => {
         const socket = io({
@@ -17,6 +19,16 @@ export function useSocket() {
 
         socket.on('connect', () => {
             setIsConnected(true);
+            // Request ranking immediately upon connection
+            socket.emit('ranking:get');
+
+            // If player join was called before or during connection/reconnection
+            if (pendingPlayerRef.current) {
+                socket.emit('player:join', pendingPlayerRef.current);
+                if (currentScoreRef.current > 0) {
+                    socket.emit('player:score', currentScoreRef.current);
+                }
+            }
         });
 
         socket.on('disconnect', () => {
@@ -24,7 +36,9 @@ export function useSocket() {
         });
 
         socket.on('ranking:update', (data) => {
-            setRanking(data);
+            if (Array.isArray(data)) {
+                setRanking(data);
+            }
         });
 
         return () => {
@@ -33,15 +47,23 @@ export function useSocket() {
     }, []);
 
     const joinGame = useCallback((name) => {
-        socketRef.current?.emit('player:join', name);
+        pendingPlayerRef.current = name;
+        if (socketRef.current) {
+            socketRef.current.emit('player:join', name);
+        }
     }, []);
 
     const sendScore = useCallback((score) => {
-        socketRef.current?.emit('player:score', score);
+        currentScoreRef.current = score;
+        if (socketRef.current) {
+            socketRef.current.emit('player:score', score);
+        }
     }, []);
 
     const finishGame = useCallback(() => {
-        socketRef.current?.emit('player:finish');
+        if (socketRef.current) {
+            socketRef.current.emit('player:finish');
+        }
     }, []);
 
     return {

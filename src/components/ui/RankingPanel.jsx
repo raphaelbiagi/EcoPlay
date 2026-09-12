@@ -10,7 +10,7 @@ export default function RankingPanel({ ranking, currentPlayerName }) {
                 </div>
                 <div className={styles.liveIndicator}>
                     <span className={styles.liveDot} />
-                    {ranking.length} online
+                    {ranking.length} {ranking.length === 1 ? 'jogador' : 'jogadores'}
                 </div>
             </div>
 

@@ -104,28 +104,6 @@
     transform: translateX(4px);
 }
 
-.tutorialButton {
-    display: flex;
-    min-width: 220px;
-    align-items: center;
-    justify-content: center;
-    gap: 0.75rem;
-    background: white;
-    border: 2px solid var(--slate-200);
-    color: var(--slate-700);
-    font-size: 1.125rem;
-    font-weight: 700;
-    height: 4rem;
-    padding: 0 2rem;
-    border-radius: var(--radius-2xl);
-    cursor: pointer;
-    transition: background 0.2s;
-}
-
-.tutorialButton:hover {
-    background: var(--slate-50);
-}
-
 .featuresGrid {
     margin-top: 5rem;
     width: 100%;

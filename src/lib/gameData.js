@@ -110,15 +110,15 @@ export const quizQuestions = [
         feedback: 'Bicicleta não emite poluentes e transporte público reduz emissões per capita.',
     },
     {
-        q: 'O que é agricultura orgânica?',
+        q: 'O que é compostagem?',
         options: [
-            'Usar muitos agrotóxicos',
-            'Plantar apenas em estufas',
-            'Cultivar sem agrotóxicos e respeitando o meio ambiente',
-            'Usar máquinas pesadas',
+            'Queima de resíduos plásticos',
+            'Descarte de restos de comida em rios',
+            'Transformação de matéria orgânica em adubo natural',
+            'Técnica de compactação de lixo em aterros',
         ],
         correct: 2,
-        feedback: 'A agricultura orgânica preserva o solo, a água e a biodiversidade.',
+        feedback: 'A compostagem transforma restos de alimentos em adubo rico em nutrientes para a terra!',
     },
     {
         q: 'Por que as florestas são importantes para o planeta?',

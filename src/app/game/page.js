@@ -40,7 +40,7 @@ function GameContent() {
 
     const [scoreFeedback, setScoreFeedback] = useState('');
     const [extraValue, setExtraValue] = useState(PHASE_CONFIG[1].extraValue);
-    const [showTransition, setShowTransition] = useState(true);
+    const [showTransition, setShowTransition] = useState(false);
     const [transitionPhase, setTransitionPhase] = useState(1);
     const scoreRef = useRef(0);
 
