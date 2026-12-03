@@ -2,15 +2,16 @@
     display: flex;
     flex-direction: column;
     width: 100%;
-    height: 100%;
+    flex-grow: 1;
     animation: fadeInPhase 0.6s ease;
 }
 
 .arena {
     position: relative;
     background: linear-gradient(135deg, #0a1628 0%, #1a2744 50%, #0d1f3c 100%);
-    border-radius: var(--radius-3xl);
-    padding: 1.5rem;
+    border-radius: var(--radius-2xl);
+    padding: 0.875rem;
+    gap: 0.75rem;
     border: 2px solid rgba(var(--primary-rgb), 0.2);
     overflow: hidden;
     display: flex;
@@ -48,36 +49,15 @@
     width: 100%;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    margin-bottom: 1rem;
-    flex-wrap: wrap;
     gap: 0.75rem;
     position: relative;
     z-index: 2;
 }
 
-.deviceInfo {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    animation: slideInLeft 0.5s ease;
-}
-
-@keyframes slideInLeft {
-    from {
-        opacity: 0;
-        transform: translateX(-20px);
-    }
-
-    to {
-        opacity: 1;
-        transform: translateX(0);
-    }
-}
-
 .deviceIconBadge {
-    width: 3.25rem;
-    height: 3.25rem;
+    width: 2.75rem;
+    height: 2.75rem;
+    flex-shrink: 0;
     border-radius: var(--radius-xl);
     background: rgba(var(--primary-rgb), 0.15);
     border: 2px solid rgba(var(--primary-rgb), 0.3);
@@ -85,105 +65,51 @@
     align-items: center;
     justify-content: center;
     color: var(--primary);
-    box-shadow: 0 0 15px rgba(var(--primary-rgb), 0.2);
     animation: iconGlow 2s ease-in-out infinite;
 }
 
 @keyframes iconGlow {
-
-    0%,
-    100% {
-        box-shadow: 0 0 15px rgba(var(--primary-rgb), 0.2);
-    }
-
-    50% {
-        box-shadow: 0 0 25px rgba(var(--primary-rgb), 0.4);
-    }
+    0%, 100% { box-shadow: 0 0 10px rgba(var(--primary-rgb), 0.2); }
+    50% { box-shadow: 0 0 22px rgba(var(--primary-rgb), 0.45); }
 }
 
 .deviceIconBadge span {
     font-size: 1.5rem;
 }
 
+.deviceText {
+    flex: 1;
+    min-width: 0;
+}
+
 .deviceTitle {
     font-weight: 800;
-    font-size: 1rem;
+    font-size: 0.9375rem;
     color: white;
+    line-height: 1.25;
 }
 
 .deviceSubtitle {
     font-size: 0.75rem;
-    color: rgba(255, 255, 255, 0.5);
+    color: rgba(255, 255, 255, 0.6);
     font-weight: 500;
 }
 
-.timerBadge {
-    display: flex;
-    align-items: center;
-    gap: 0.375rem;
-    background: rgba(255, 255, 255, 0.08);
-    backdrop-filter: blur(8px);
-    padding: 0.5rem 1rem;
-    border-radius: var(--radius-full);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    font-weight: 900;
-    font-size: 1rem;
-    color: white;
-    animation: slideInRight 0.5s ease;
-}
-
-@keyframes slideInRight {
-    from {
-        opacity: 0;
-        transform: translateX(20px);
-    }
-
-    to {
-        opacity: 1;
-        transform: translateX(0);
-    }
-}
-
-.timerBadge.danger {
-    color: #ff6b6b;
-    border-color: rgba(255, 107, 107, 0.4);
-    background: rgba(255, 107, 107, 0.12);
-    animation: slideInRight 0.5s ease, dangerPulse 1s ease-in-out infinite;
-}
-
-@keyframes dangerPulse {
-
-    0%,
-    100% {
-        box-shadow: 0 0 0 0 rgba(255, 107, 107, 0);
-    }
-
-    50% {
-        box-shadow: 0 0 15px 2px rgba(255, 107, 107, 0.3);
-    }
-}
-
-.timerBadge span {
-    font-size: 1.125rem;
-}
-
-/* Progress bar */
-.progress {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    margin-bottom: 1rem;
-    position: relative;
-    z-index: 2;
+.progressLabel {
+    font-size: 0.875rem;
+    font-weight: 800;
+    color: rgba(255, 255, 255, 0.75);
+    white-space: nowrap;
 }
 
 .progressTrack {
-    flex: 1;
-    height: 0.5rem;
-    background: rgba(255, 255, 255, 0.08);
+    width: 100%;
+    height: 0.375rem;
+    background: rgba(255, 255, 255, 0.1);
     border-radius: var(--radius-full);
     overflow: hidden;
+    position: relative;
+    z-index: 2;
 }
 
 .progressFill {
@@ -194,221 +120,204 @@
     box-shadow: 0 0 10px rgba(var(--primary-rgb), 0.5);
 }
 
-.progressLabel {
-    font-size: 0.75rem;
-    font-weight: 700;
-    color: rgba(255, 255, 255, 0.5);
-    white-space: nowrap;
-}
-
-/* Maze Container */
+/* Labirinto — ocupa a largura disponível, sem passar da tela */
 .mazeWrapper {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    flex-grow: 1;
     width: 100%;
-    padding: 0.5rem;
+    display: flex;
+    justify-content: center;
     position: relative;
     z-index: 2;
-    animation: mazeAppear 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    animation: mazeAppear 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
 }
 
 @keyframes mazeAppear {
-    from {
-        opacity: 0;
-        transform: scale(0.9) translateY(15px);
-    }
-
-    to {
-        opacity: 1;
-        transform: scale(1) translateY(0);
-    }
+    from { opacity: 0; transform: scale(0.92) translateY(10px); }
+    to { opacity: 1; transform: scale(1) translateY(0); }
 }
 
 .mazeGrid {
     display: grid;
+    /* Limita pela altura também, para o direcional caber na tela do celular */
+    width: min(100%, 22rem, calc(100vh - 26rem));
+    width: min(100%, 22rem, calc(100dvh - 26rem));
+    min-width: 15rem;
     background: rgba(255, 255, 255, 0.03);
-    border-radius: var(--radius-xl);
+    border-radius: var(--radius-lg);
     box-shadow: 0 0 30px rgba(var(--primary-rgb), 0.1), 0 20px 40px rgba(0, 0, 0, 0.3);
-    border: 2px solid rgba(var(--primary-rgb), 0.15);
+    border: 2px solid rgba(var(--primary-rgb), 0.25);
     overflow: hidden;
+    touch-action: none; /* permite deslizar sem rolar a página */
+    user-select: none;
+    -webkit-user-select: none;
 }
 
 .mazeCell {
-    width: 100%;
     aspect-ratio: 1;
     display: flex;
     align-items: center;
     justify-content: center;
-    cursor: pointer;
-    transition: background 0.2s, box-shadow 0.2s;
     position: relative;
     background: rgba(10, 22, 40, 0.6);
-}
-
-.mazeCell:hover {
-    background: rgba(var(--primary-rgb), 0.06);
-}
-
-.mazeCell.reachable:hover {
-    background: rgba(var(--primary-rgb), 0.18);
-    box-shadow: inset 0 0 15px rgba(var(--primary-rgb), 0.15);
+    transition: background 0.2s;
 }
 
 .mazeCell.reachable {
     cursor: pointer;
 }
 
-.mazeCell.notReachable {
-    cursor: default;
-}
+/* Paredes neon */
+.wallTop { border-top: 2.5px solid rgba(var(--primary-rgb), 0.55); }
+.wallRight { border-right: 2.5px solid rgba(var(--primary-rgb), 0.55); }
+.wallBottom { border-bottom: 2.5px solid rgba(var(--primary-rgb), 0.55); }
+.wallLeft { border-left: 2.5px solid rgba(var(--primary-rgb), 0.55); }
 
-/* Neon Walls */
-.wallTop {
-    border-top: 2.5px solid rgba(var(--primary-rgb), 0.5);
-    box-shadow: inset 0 1px 4px rgba(var(--primary-rgb), 0.15);
-}
-
-.wallRight {
-    border-right: 2.5px solid rgba(var(--primary-rgb), 0.5);
-}
-
-.wallBottom {
-    border-bottom: 2.5px solid rgba(var(--primary-rgb), 0.5);
-}
-
-.wallLeft {
-    border-left: 2.5px solid rgba(var(--primary-rgb), 0.5);
-}
-
-/* Player */
 .player {
-    background: rgba(var(--primary-rgb), 0.2);
-    box-shadow: inset 0 0 20px rgba(var(--primary-rgb), 0.15);
+    background: rgba(var(--primary-rgb), 0.22);
 }
 
 .playerIcon {
-    font-size: 1.5rem;
+    font-size: clamp(1rem, 5vw, 1.5rem);
     animation: playerFloat 1.5s ease-in-out infinite;
     filter: drop-shadow(0 0 8px rgba(var(--primary-rgb), 0.6));
-    z-index: 2;
-}
-
-/* Visited trail */
-.visited {
-    background: rgba(var(--primary-rgb), 0.07);
-    box-shadow: inset 0 0 10px rgba(var(--primary-rgb), 0.1);
 }
 
 @keyframes playerFloat {
-
-    0%,
-    100% {
-        transform: scale(1) translateY(0);
-    }
-
-    50% {
-        transform: scale(1.15) translateY(-3px);
-    }
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.15); }
 }
 
-/* Exit / Plug */
+.visited {
+    background: rgba(var(--primary-rgb), 0.08);
+}
+
 .exit {
-    background: rgba(255, 107, 107, 0.1);
     animation: exitGlow 2s ease-in-out infinite;
 }
 
 @keyframes exitGlow {
-
-    0%,
-    100% {
-        background: rgba(255, 107, 107, 0.06);
-    }
-
-    50% {
-        background: rgba(255, 107, 107, 0.15);
-    }
+    0%, 100% { background: rgba(255, 107, 107, 0.06); }
+    50% { background: rgba(255, 107, 107, 0.2); }
 }
 
 .exitIcon {
-    font-size: 1.5rem;
-    z-index: 2;
+    font-size: clamp(1rem, 5vw, 1.5rem);
     filter: drop-shadow(0 0 6px rgba(255, 107, 107, 0.5));
-    animation: exitPulse 2s ease-in-out infinite;
 }
 
-@keyframes exitPulse {
-
-    0%,
-    100% {
-        transform: scale(1);
-    }
-
-    50% {
-        transform: scale(1.1);
-    }
-}
-
-/* Reachable hint dots */
 .reachableDot {
-    width: 10px;
-    height: 10px;
+    width: 28%;
+    height: 28%;
     border-radius: 50%;
-    background: rgba(var(--primary-rgb), 0.5);
+    background: rgba(var(--primary-rgb), 0.55);
     box-shadow: 0 0 8px rgba(var(--primary-rgb), 0.4);
     animation: dotFlash 1.2s ease-in-out infinite;
 }
 
 @keyframes dotFlash {
-
-    0%,
-    100% {
-        opacity: 0.3;
-        transform: scale(0.6);
-    }
-
-    50% {
-        opacity: 1;
-        transform: scale(1.2);
-    }
+    0%, 100% { opacity: 0.35; transform: scale(0.7); }
+    50% { opacity: 1; transform: scale(1.1); }
 }
 
-/* Instructions */
-.instructions {
-    margin-top: 1rem;
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    background: rgba(255, 255, 255, 0.06);
-    backdrop-filter: blur(8px);
-    padding: 0.625rem 1rem;
-    border-radius: var(--radius-lg);
-    border: 1px solid rgba(255, 255, 255, 0.08);
+/* Direcional (celular) */
+.dpad {
+    display: grid;
+    grid-template-columns: repeat(3, 3.5rem);
+    grid-template-rows: repeat(2, 2.625rem);
+    grid-template-areas:
+        '. up .'
+        'left down right';
+    gap: 0.3rem;
     position: relative;
     z-index: 2;
 }
 
-.instructions span {
+.dpadBtn {
+    border: 1px solid rgba(var(--primary-rgb), 0.35);
+    background: rgba(var(--primary-rgb), 0.12);
     color: var(--primary);
-    font-size: 1.125rem;
+    border-radius: var(--radius-lg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
 }
 
-.instructions p {
+.dpadBtn:active {
+    background: rgba(var(--primary-rgb), 0.35);
+}
+
+.dpadBtn span {
+    font-size: 2rem;
+}
+
+.up { grid-area: up; }
+.down { grid-area: down; }
+.left { grid-area: left; }
+.right { grid-area: right; }
+
+/* Dica de economia */
+.tipBox {
+    width: 100%;
+    display: flex;
+    gap: 0.5rem;
+    align-items: flex-start;
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    padding: 0.625rem 0.75rem;
+    border-radius: var(--radius-lg);
+    position: relative;
+    z-index: 2;
+}
+
+.tipBox span {
+    color: var(--primary);
+    font-size: 1.25rem;
+    flex-shrink: 0;
+}
+
+.tipBox p {
     font-size: 0.8125rem;
-    font-weight: 600;
-    color: rgba(255, 255, 255, 0.6);
+    line-height: 1.45;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.85);
 }
 
-/* Responsive */
-@media (min-width: 640px) {
-    .arena {
-        padding: 2rem;
+/* Computador com mouse: setas do teclado no lugar do direcional */
+@media (hover: hover) and (pointer: fine) {
+    .dpad {
+        display: none;
     }
 
-    .playerIcon,
-    .exitIcon {
-        font-size: 1.75rem;
+    .mazeCell.reachable:hover {
+        background: rgba(var(--primary-rgb), 0.2);
+    }
+}
+
+@media (min-width: 640px) {
+    .arena {
+        padding: 1.5rem;
+        gap: 1rem;
+    }
+
+    .deviceTitle {
+        font-size: 1.0625rem;
+    }
+
+    .tipBox p {
+        font-size: 0.9375rem;
+    }
+}
+
+/* Celulares baixos (ex.: iPhone SE): o bloco de fase some, sobra mais altura */
+@media (max-width: 767px) and (max-height: 680px) {
+    .arena {
+        gap: 0.5rem;
+        padding: 0.625rem;
+    }
+
+    .mazeGrid {
+        width: min(100%, calc(100vh - 21rem));
+        width: min(100%, calc(100dvh - 21rem));
+        min-width: 13rem;
     }
 }

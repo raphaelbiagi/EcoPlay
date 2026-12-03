@@ -1,171 +1,263 @@
+/**
+ * EcoPlay — servidor Next.js + Socket.IO
+ *
+ * Ranking ao vivo SEM banco de dados: os jogadores ficam em memória e são
+ * gravados em um arquivo JSON (ranking-data.json) para sobreviver a um
+ * reinício do servidor. Todos os celulares se conectam a este computador
+ * pela mesma rede Wi-Fi.
+ *
+ *   npm run dev      -> modo desenvolvimento
+ *   npm run evento   -> build + modo produção (recomendado no dia da apresentação)
+ *
+ * Variáveis opcionais: PORT (padrão 3000) e ADMIN_PIN (padrão 1234), o PIN
+ * pedido na tela /ranking para zerar o ranking.
+ */
+const isProd = process.argv.includes('--prod') || process.env.NODE_ENV === 'production';
+if (isProd) process.env.NODE_ENV = 'production';
+
 const { createServer } = require('http');
 const { parse } = require('url');
-const next = require('next');
-const { Server } = require('socket.io');
+const os = require('os');
 const fs = require('fs');
 const path = require('path');
+const next = require('next');
+const { Server } = require('socket.io');
 
-const dev = process.env.NODE_ENV !== 'production';
-const hostname = 'localhost';
 const port = parseInt(process.env.PORT || '3000', 10);
+const ADMIN_PIN = String(process.env.ADMIN_PIN || '1234');
+const RANKING_FILE = path.join(__dirname, 'ranking-data.json');
+const MAX_NAME_LENGTH = 20;
+const MAX_SCORE = 5000;
 
-const app = next({ dev, hostname, port });
+const app = next({ dev: !isProd });
 const handle = app.getRequestHandler();
 
-// Persistent ranking store file
-const RANKING_FILE = path.join(__dirname, 'ranking-data.json');
-
-function loadRankingFromFile() {
-    try {
-        if (fs.existsSync(RANKING_FILE)) {
-            const raw = fs.readFileSync(RANKING_FILE, 'utf-8');
-            const data = JSON.parse(raw);
-            if (Array.isArray(data) && data.length > 0) {
-                return new Map(data.map((p, idx) => [
-                    p.name.toLowerCase().trim(),
-                    {
-                        id: p.id || `p-${idx}`,
-                        name: p.name,
-                        score: Number(p.score) || 0,
-                        status: p.status || 'finished',
-                        joinedAt: p.joinedAt || Date.now(),
-                    }
-                ]));
+// ------------------------------------------------------------------
+// Endereços da rede local (para os celulares acessarem)
+// ------------------------------------------------------------------
+function getLanUrls() {
+    const urls = [];
+    for (const list of Object.values(os.networkInterfaces())) {
+        for (const net of list || []) {
+            if (net.family === 'IPv4' && !net.internal) {
+                urls.push(`http://${net.address}:${port}`);
             }
         }
-    } catch (err) {
-        console.error('[WS] Error loading ranking file:', err);
     }
-    const defaults = [
-        { id: 'hero-1', name: 'EcoHero', score: 320, status: 'finished', joinedAt: Date.now() - 3600000 },
-        { id: 'hero-2', name: 'PlanetaVerde', score: 250, status: 'finished', joinedAt: Date.now() - 7200000 },
-        { id: 'hero-3', name: 'GuardiãoDaTerra', score: 180, status: 'finished', joinedAt: Date.now() - 10800000 },
-    ];
-    return new Map(defaults.map(p => [p.name.toLowerCase().trim(), p]));
+    return urls;
 }
 
-const leaderboard = loadRankingFromFile();
-const socketToPlayer = new Map(); // socket.id -> playerNameKey
+// ------------------------------------------------------------------
+// Armazenamento do ranking (memória + arquivo JSON)
+// ------------------------------------------------------------------
+/** playerId -> { playerId, name, score, duration, current, status, attempts, startedAt, updatedAt } */
+const players = new Map();
+const socketToPlayer = new Map(); // socket.id -> playerId
 
-function saveRankingToFile() {
+function loadRanking() {
     try {
-        const arr = Array.from(leaderboard.values());
-        fs.writeFileSync(RANKING_FILE, JSON.stringify(arr, null, 2), 'utf-8');
+        if (!fs.existsSync(RANKING_FILE)) return;
+        const data = JSON.parse(fs.readFileSync(RANKING_FILE, 'utf-8'));
+        if (!Array.isArray(data)) return;
+        for (const p of data) {
+            if (!p || !p.playerId || !p.name) continue; // ignora formato antigo
+            players.set(p.playerId, {
+                playerId: p.playerId,
+                name: String(p.name).slice(0, MAX_NAME_LENGTH),
+                score: Number(p.score) || 0,
+                duration: Number.isFinite(p.duration) ? p.duration : null,
+                current: 0,
+                status: p.status === 'finished' ? 'finished' : 'idle',
+                attempts: Number(p.attempts) || 1,
+                startedAt: Number(p.startedAt) || Date.now(),
+                updatedAt: Number(p.updatedAt) || Date.now(),
+            });
+        }
+        console.log(`[ranking] ${players.size} jogador(es) carregado(s) de ranking-data.json`);
     } catch (err) {
-        console.error('[WS] Error saving ranking file:', err);
+        console.error('[ranking] Erro ao ler ranking-data.json:', err.message);
     }
 }
 
-// Initial save
-saveRankingToFile();
-
-function getRanking() {
-    return Array.from(leaderboard.values())
-        .sort((a, b) => b.score - a.score || a.joinedAt - b.joinedAt)
-        .map((p, i) => ({ ...p, position: i + 1 }));
+let saveTimer = null;
+function scheduleSave() {
+    if (saveTimer) return;
+    saveTimer = setTimeout(() => {
+        saveTimer = null;
+        try {
+            fs.writeFileSync(RANKING_FILE, JSON.stringify([...players.values()], null, 2), 'utf-8');
+        } catch (err) {
+            console.error('[ranking] Erro ao salvar ranking-data.json:', err.message);
+        }
+    }, 300);
 }
 
-app.prepare().then(() => {
-    const httpServer = createServer((req, res) => {
-        const parsedUrl = parse(req.url, true);
-        handle(req, res, parsedUrl);
-    });
+/** Ordena: maior pontuação; empate -> quem terminou em menos tempo; depois quem chegou antes. */
+function getRanking() {
+    return [...players.values()]
+        .sort((a, b) =>
+            b.score - a.score ||
+            (a.duration ?? Infinity) - (b.duration ?? Infinity) ||
+            a.updatedAt - b.updatedAt
+        )
+        .map((p, i) => ({
+            id: p.playerId,
+            name: p.name,
+            score: p.score,
+            duration: p.duration,
+            status: p.status,
+            attempts: p.attempts,
+            position: i + 1,
+        }));
+}
 
-    const io = new Server(httpServer, {
-        cors: { origin: '*' },
-    });
+function cleanName(name) {
+    const trimmed = String(name || '').replace(/\s+/g, ' ').trim().slice(0, MAX_NAME_LENGTH);
+    return trimmed || 'Jogador';
+}
+
+function cleanScore(score) {
+    const n = Math.round(Number(score) || 0);
+    return Math.max(0, Math.min(MAX_SCORE, n));
+}
+
+loadRanking();
+
+// ------------------------------------------------------------------
+// Servidor
+// ------------------------------------------------------------------
+app.prepare().then(() => {
+    const httpServer = createServer((req, res) => handle(req, res, parse(req.url, true)));
+    const io = new Server(httpServer);
+
+    // Agrupa várias atualizações em um único envio (muitos celulares ao mesmo tempo)
+    let broadcastTimer = null;
+    function broadcastRanking() {
+        if (broadcastTimer) return;
+        broadcastTimer = setTimeout(() => {
+            broadcastTimer = null;
+            io.emit('ranking:update', getRanking());
+        }, 150);
+    }
+
+    function setStatus(playerId, status) {
+        const p = players.get(playerId);
+        if (!p) return;
+        p.status = status;
+        p.updatedAt = Date.now();
+        scheduleSave();
+        broadcastRanking();
+    }
 
     io.on('connection', (socket) => {
-        console.log(`[WS] Client connected: ${socket.id}`);
-
-        // Send current ranking immediately to any newly connected client
         socket.emit('ranking:update', getRanking());
+        socket.emit('server:info', { urls: getLanUrls(), port });
 
-        // Allow clients to request ranking on-demand
-        socket.on('ranking:get', () => {
-            socket.emit('ranking:update', getRanking());
-        });
+        socket.on('ranking:get', () => socket.emit('ranking:update', getRanking()));
+        socket.on('server:info', () => socket.emit('server:info', { urls: getLanUrls(), port }));
 
-        // Player joins with name
-        socket.on('player:join', (name) => {
-            const trimmedName = (name || 'Jogador').trim();
-            const key = trimmedName.toLowerCase();
-            socketToPlayer.set(socket.id, key);
+        // payload: { playerId, name, newGame }
+        socket.on('player:join', (payload = {}) => {
+            const playerId = String(payload.playerId || '').slice(0, 64);
+            if (!playerId) return;
+            const name = cleanName(payload.name);
+            socketToPlayer.set(socket.id, playerId);
 
-            const existing = leaderboard.get(key);
-            if (existing) {
-                existing.id = socket.id;
-                existing.name = trimmedName;
-                existing.status = 'playing';
-                existing.score = 0;
-                existing.joinedAt = Date.now();
-                leaderboard.set(key, existing);
-            } else {
-                leaderboard.set(key, {
-                    id: socket.id,
-                    name: trimmedName,
-                    score: 0,
-                    status: 'playing',
-                    joinedAt: Date.now(),
+            const now = Date.now();
+            const existing = players.get(playerId);
+            if (!existing) {
+                players.set(playerId, {
+                    playerId, name, score: 0, duration: null, current: 0,
+                    status: 'playing', attempts: 1, startedAt: now, updatedAt: now,
                 });
-            }
-            saveRankingToFile();
-            console.log(`[WS] ${trimmedName} joined the game`);
-            io.emit('ranking:update', getRanking());
-        });
-
-        // Player updates score
-        socket.on('player:score', (score) => {
-            const key = socketToPlayer.get(socket.id);
-            if (key && leaderboard.has(key)) {
-                const player = leaderboard.get(key);
-                player.score = Number(score) || 0;
-                saveRankingToFile();
-                io.emit('ranking:update', getRanking());
+                console.log(`[ranking] ${name} entrou no jogo`);
             } else {
-                const autoKey = `jogador_${socket.id.slice(0, 4)}`;
-                const entry = {
-                    id: socket.id,
-                    name: 'Jogador',
-                    score: Number(score) || 0,
-                    status: 'playing',
-                    joinedAt: Date.now(),
-                };
-                socketToPlayer.set(socket.id, autoKey);
-                leaderboard.set(autoKey, entry);
-                saveRankingToFile();
-                io.emit('ranking:update', getRanking());
-            }
-        });
-
-        // Player finishes the game
-        socket.on('player:finish', () => {
-            const key = socketToPlayer.get(socket.id);
-            if (key && leaderboard.has(key)) {
-                const player = leaderboard.get(key);
-                player.status = 'finished';
-                saveRankingToFile();
-                io.emit('ranking:update', getRanking());
-            }
-        });
-
-        // Player disconnects - PRESERVE SCORE in ranking!
-        socket.on('disconnect', () => {
-            const key = socketToPlayer.get(socket.id);
-            if (key && leaderboard.has(key)) {
-                const player = leaderboard.get(key);
-                console.log(`[WS] ${player.name} disconnected`);
-                if (player.status === 'playing') {
-                    player.status = 'finished';
+                existing.name = name;
+                existing.status = 'playing';
+                existing.updatedAt = now;
+                if (payload.newGame) {
+                    // Nova partida: o ranking guarda sempre o MELHOR resultado da pessoa
+                    existing.current = 0;
+                    existing.startedAt = now;
+                    existing.attempts += 1;
                 }
-                saveRankingToFile();
-                io.emit('ranking:update', getRanking());
             }
-            socketToPlayer.delete(socket.id);
+            scheduleSave();
+            broadcastRanking();
         });
+
+        socket.on('player:score', (score) => {
+            const p = players.get(socketToPlayer.get(socket.id));
+            if (!p) return;
+            p.current = cleanScore(score);
+            if (p.current > p.score) {
+                p.score = p.current;
+                p.duration = null; // melhor resultado ainda em andamento
+            }
+            p.updatedAt = Date.now();
+            scheduleSave();
+            broadcastRanking();
+        });
+
+        socket.on('player:finish', (score) => {
+            const p = players.get(socketToPlayer.get(socket.id));
+            if (!p) return;
+            const final = score === undefined ? p.current : cleanScore(score);
+            const duration = Date.now() - p.startedAt;
+            if (final > p.score || (final === p.score && (p.duration === null || duration < p.duration))) {
+                p.score = final;
+                p.duration = duration;
+            }
+            p.current = final;
+            p.status = 'finished';
+            p.updatedAt = Date.now();
+            console.log(`[ranking] ${p.name} terminou com ${final} pts`);
+            scheduleSave();
+            broadcastRanking();
+        });
+
+        // Zerar ranking (tela do apresentador) — exige o PIN
+        socket.on('admin:reset', (pin, callback) => {
+            const ok = String(pin) === ADMIN_PIN;
+            if (ok) {
+                players.clear();
+                scheduleSave();
+                io.emit('ranking:update', getRanking());
+                console.log('[ranking] Ranking zerado pelo apresentador');
+            }
+            if (typeof callback === 'function') callback({ ok });
+        });
+
+        socket.on('disconnect', () => {
+            const playerId = socketToPlayer.get(socket.id);
+            socketToPlayer.delete(socket.id);
+            if (!playerId) return;
+            const stillConnected = [...socketToPlayer.values()].includes(playerId);
+            const p = players.get(playerId);
+            if (p && !stillConnected && p.status === 'playing') setStatus(playerId, 'idle');
+        });
+    });
+
+    httpServer.on('error', (err) => {
+        if (err.code === 'EADDRINUSE') {
+            console.error('');
+            console.error(`  A porta ${port} já está em uso: o EcoPlay (ou outro programa) já está rodando.`);
+            console.error('  Feche a outra janela do terminal onde o jogo está aberto, ou use outra porta:');
+            console.error('    PowerShell:  $env:PORT=3001; npm start');
+            console.error('');
+            process.exit(1);
+        }
+        throw err;
     });
 
     httpServer.listen(port, () => {
-        console.log(`> EcoPlay running on http://${hostname}:${port}`);
+        const urls = getLanUrls();
+        console.log('');
+        console.log(`  EcoPlay rodando (${isProd ? 'produção' : 'desenvolvimento'})`);
+        console.log(`  Neste computador:  http://localhost:${port}`);
+        urls.forEach((u) => console.log(`  Pelo celular:      ${u}`));
+        console.log(`  Ranking (telão):   http://localhost:${port}/ranking`);
+        console.log(`  PIN para zerar o ranking: ${ADMIN_PIN}`);
+        console.log('');
     });
 });

@@ -1,47 +1,32 @@
+import Link from 'next/link';
 import styles from './Header.module.css';
 
-export default function Header({ variant = 'home' }) {
-    if (variant === 'game') {
-        return (
-            <header className={`${styles.header} ${styles.headerGame}`}>
-                <div className={styles.logo}>
-                    <div className={styles.logoIcon}>
-                        <span className="material-symbols-outlined">eco</span>
-                    </div>
-                    <h1 className={`${styles.logoText} ${styles.logoTextGame}`}>EcoPlay</h1>
-                </div>
-                <nav className={styles.nav}>
-                    <a className={styles.navLink} href="#">Como Jogar</a>
-                    <a className={styles.navLink} href="#">Ranking</a>
-                    <a className={styles.navLink} href="#">Conquistas</a>
-                </nav>
-                <div className={styles.gameActions}>
-                    <button className={styles.iconButton}>
-                        <span className="material-symbols-outlined">settings</span>
-                    </button>
-                    <div className={styles.avatar}>
-                        <span className="material-symbols-outlined">person</span>
-                    </div>
-                </div>
-            </header>
-        );
-    }
-
+export default function Header({ variant = 'home', playerName, isConnected, children }) {
     return (
-        <header className={styles.header}>
-            <div className={styles.logo}>
-                <div className={styles.logoIcon}>
+        <header className={`${styles.header} ${variant === 'game' ? styles.headerGame : ''}`}>
+            <Link href="/" className={styles.logo} aria-label="EcoPlay, início">
+                <span className={styles.logoIcon}>
                     <span className="material-symbols-outlined">eco</span>
+                </span>
+                <span className={`${styles.logoText} ${variant === 'game' ? styles.logoTextGame : ''}`}>EcoPlay</span>
+            </Link>
+
+            {variant === 'game' ? (
+                <div className={styles.gameRight}>
+                    <div className={styles.playerChip} title={isConnected ? 'Conectado ao ranking' : 'Reconectando ao ranking...'}>
+                        <span className={`${styles.statusDot} ${isConnected ? styles.online : styles.offline}`} />
+                        <span className={styles.playerName}>{playerName}</span>
+                    </div>
+                    {children}
                 </div>
-                <h1 className={styles.logoText}>EcoPlay</h1>
-            </div>
-            <nav className={styles.nav}>
-                <a className={styles.navLink} href="#">Sobre o Projeto</a>
-                <a className={styles.navLink} href="#">Impacto</a>
-            </nav>
-            <button className={styles.menuButton}>
-                <span className="material-symbols-outlined">menu</span>
-            </button>
+            ) : (
+                <nav className={styles.nav}>
+                    <Link className={styles.navLink} href="/ranking">
+                        <span className="material-symbols-outlined">leaderboard</span>
+                        Ranking
+                    </Link>
+                </nav>
+            )}
         </header>
     );
 }

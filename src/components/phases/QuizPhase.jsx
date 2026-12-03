@@ -1,196 +1,173 @@
 'use client';
 
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { quizQuestions } from '@/lib/gameData';
-import { POINTS } from '@/lib/constants';
+import { buildQuiz } from '@/lib/gameData';
+import { POINTS, QUIZ_QUESTIONS_PER_GAME, QUIZ_QUESTION_SECONDS } from '@/lib/constants';
 import styles from './QuizPhase.module.css';
 
-const QUESTION_TIME = 15; // seconds per question
+const AUTO_NEXT_SECONDS = 12; // tempo para ler a explicação antes de avançar sozinho
 
 export default function QuizPhase({ onScore, onFeedback, onComplete, onUpdateExtra }) {
+    const [questions] = useState(() => buildQuiz(QUIZ_QUESTIONS_PER_GAME));
     const [currentIndex, setCurrentIndex] = useState(0);
     const [answered, setAnswered] = useState(false);
     const [selectedIndex, setSelectedIndex] = useState(null);
-    const [result, setResult] = useState(null); // null | 'correct' | 'wrong'
-    const [timeLeft, setTimeLeft] = useState(QUESTION_TIME);
+    const [result, setResult] = useState(null); // null | { correct, points }
+    const [timeLeft, setTimeLeft] = useState(QUIZ_QUESTION_SECONDS);
     const timerRef = useRef(null);
+    const autoNextRef = useRef(null);
+    const answeredRef = useRef(false);
+    const timeLeftRef = useRef(QUIZ_QUESTION_SECONDS);
+    const doneRef = useRef(false);
+    const feedbackRef = useRef(null);
 
-    const currentQ = quizQuestions[currentIndex];
+    const currentQ = questions[currentIndex];
+    const isLast = currentIndex + 1 >= questions.length;
 
-    // Update extra card
     useEffect(() => {
-        if (onUpdateExtra) {
-            onUpdateExtra(`${currentIndex + 1}/${quizQuestions.length}`);
-        }
-    }, [currentIndex, onUpdateExtra]);
-
-    // Per-question timer
-    useEffect(() => {
-        if (answered) return;
-
-        setTimeLeft(QUESTION_TIME);
-        timerRef.current = setInterval(() => {
-            setTimeLeft((prev) => {
-                if (prev <= 1) {
-                    clearInterval(timerRef.current);
-                    // Time ran out: auto-wrong
-                    handleTimeUp();
-                    return 0;
-                }
-                return prev - 1;
-            });
-        }, 1000);
-
-        return () => clearInterval(timerRef.current);
-    }, [currentIndex, answered]);
-
-    const handleTimeUp = useCallback(() => {
-        if (answered) return;
-        setAnswered(true);
-        setSelectedIndex(null);
-        setResult('wrong');
-        onFeedback('Tempo esgotado!', 'error');
-        goToNext();
-    }, [answered, currentIndex]);
+        onUpdateExtra?.(`${currentIndex + 1}/${questions.length}`);
+    }, [currentIndex, questions.length, onUpdateExtra]);
 
     const goToNext = useCallback(() => {
-        setTimeout(() => {
-            const nextIdx = currentIndex + 1;
-            if (nextIdx >= quizQuestions.length) {
-                onComplete();
-            } else {
-                // Reset state BEFORE changing index
-                setResult(null);
-                setSelectedIndex(null);
-                setAnswered(false);
-                setCurrentIndex(nextIdx);
-            }
-        }, 2500);
-    }, [currentIndex, onComplete]);
+        clearTimeout(autoNextRef.current);
+        if (doneRef.current) return;
+        if (currentIndex + 1 >= questions.length) {
+            doneRef.current = true;
+            onComplete();
+            return;
+        }
+        answeredRef.current = false;
+        setResult(null);
+        setSelectedIndex(null);
+        setAnswered(false);
+        setCurrentIndex((i) => i + 1);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }, [currentIndex, questions.length, onComplete]);
 
-    const handleAnswer = useCallback((index) => {
-        if (answered) return;
-
+    const registerAnswer = useCallback((index) => {
+        if (answeredRef.current) return;
+        answeredRef.current = true;
         clearInterval(timerRef.current);
-        setAnswered(true);
-        setSelectedIndex(index);
 
-        const correct = index === currentQ.correct;
-        setResult(correct ? 'correct' : 'wrong');
-
+        const correct = index !== null && index === currentQ.correct;
+        let points = 0;
         if (correct) {
-            onScore(POINTS.QUIZ_CORRECT);
+            const bonus = Math.round((timeLeftRef.current / QUIZ_QUESTION_SECONDS) * POINTS.QUIZ_SPEED_BONUS_MAX);
+            points = POINTS.QUIZ_CORRECT + bonus;
+            onScore(points);
+        } else if (index === null) {
+            onFeedback('Tempo esgotado!', 'error');
         }
 
-        goToNext();
-    }, [answered, currentQ, onScore, goToNext]);
+        setAnswered(true);
+        setSelectedIndex(index);
+        setResult({ correct, points });
+        autoNextRef.current = setTimeout(() => goToNext(), AUTO_NEXT_SECONDS * 1000);
+        // No celular, rola até a explicação
+        setTimeout(() => feedbackRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 100);
+    }, [currentQ, onScore, onFeedback, goToNext]);
+
+    // Cronômetro por pergunta
+    useEffect(() => {
+        if (answered) return;
+        timeLeftRef.current = QUIZ_QUESTION_SECONDS;
+        setTimeLeft(QUIZ_QUESTION_SECONDS);
+        timerRef.current = setInterval(() => {
+            timeLeftRef.current -= 1;
+            setTimeLeft(timeLeftRef.current);
+            if (timeLeftRef.current <= 0) registerAnswer(null);
+        }, 1000);
+        return () => clearInterval(timerRef.current);
+    }, [currentIndex, answered, registerAnswer]);
+
+    useEffect(() => () => clearTimeout(autoNextRef.current), []);
 
     if (!currentQ) return null;
 
     return (
         <div className={styles.container}>
             <div className={styles.wrapper}>
-                {/* Top info */}
-                <div className={styles.topInfo}>
-                    <div>
-                        <h1 className={styles.topInfoTitle}>Desafio Sustentável</h1>
-                        <p className={styles.topInfoSubtitle}>Responda corretamente para ganhar pontos</p>
-                    </div>
-                    <div className={styles.topRight}>
-                        <div className={`${styles.timerBadge} ${timeLeft <= 5 && !answered ? styles.danger : ''}`}>
-                            <span className="material-symbols-outlined" style={{ fontSize: '1rem' }}>timer</span>
-                            {answered ? '—' : `${timeLeft}s`}
-                        </div>
-                        <div className={styles.questionCounter}>
-                            Questão <span className={styles.questionNumber}>{currentIndex + 1}</span>{' '}
-                            <span className={styles.questionTotal}>/ {quizQuestions.length}</span>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Progress bar */}
                 <div className={styles.progressBar}>
                     <div
                         className={styles.progressFill}
-                        style={{ width: `${((currentIndex) / quizQuestions.length) * 100}%` }}
+                        style={{ width: `${(currentIndex / questions.length) * 100}%` }}
                     />
                 </div>
 
-                {/* Quiz Card */}
                 <div className={styles.quizCard} key={currentIndex}>
                     <div className={styles.questionBody}>
-                        <div className={styles.questionBadge}>
-                            <span className="material-symbols-outlined" style={{ fontSize: '1.25rem' }}>help</span>
-                            Pergunta {currentIndex + 1}
+                        <div className={styles.questionMeta}>
+                            <span className={styles.questionBadge}>{currentQ.topic}</span>
+                            <span className={`${styles.timerBadge} ${timeLeft <= 5 && !answered ? styles.danger : ''}`}>
+                                <span className="material-symbols-outlined">timer</span>
+                                {answered ? '—' : `${timeLeft}s`}
+                            </span>
                         </div>
+
                         <h2 className={styles.questionText}>{currentQ.q}</h2>
 
-                        {/* Timer bar under question */}
-                        {!answered && (
-                            <div className={styles.questionTimer}>
+                        <div className={styles.questionTimer}>
+                            {!answered && (
                                 <div
                                     className={`${styles.questionTimerFill} ${timeLeft <= 5 ? styles.timerDanger : ''}`}
-                                    style={{ width: `${(timeLeft / QUESTION_TIME) * 100}%` }}
+                                    style={{ width: `${(timeLeft / QUIZ_QUESTION_SECONDS) * 100}%` }}
                                 />
-                            </div>
-                        )}
+                            )}
+                        </div>
 
-                        {/* Options */}
                         <div className={styles.optionsGrid}>
                             {currentQ.options.map((opt, index) => {
                                 let cardClass = styles.optionCard;
                                 let iconText = '';
-                                let iconClass = styles.statusIcon;
-
-                                if (answered && result !== null) {
-                                    if (index === selectedIndex) {
-                                        cardClass += result === 'correct' ? ` ${styles.correct}` : ` ${styles.wrong}`;
-                                        iconText = result === 'correct' ? 'verified' : 'cancel';
-                                        iconClass += ` ${styles.visible} ${result === 'correct' ? styles.correctIcon : styles.wrongIcon}`;
-                                    } else if (index === currentQ.correct && result === 'wrong') {
+                                if (answered) {
+                                    if (index === currentQ.correct) {
                                         cardClass += ` ${styles.correct}`;
-                                        iconText = 'verified';
-                                        iconClass += ` ${styles.visible} ${styles.correctIcon}`;
+                                        iconText = 'check_circle';
+                                    } else if (index === selectedIndex) {
+                                        cardClass += ` ${styles.wrong}`;
+                                        iconText = 'cancel';
+                                    } else {
+                                        cardClass += ` ${styles.dimmed}`;
                                     }
                                 }
-
                                 return (
-                                    <label
+                                    <button
+                                        type="button"
                                         key={index}
-                                        className={`${styles.optionLabel} ${answered ? styles.disabled : ''}`}
-                                        onClick={() => handleAnswer(index)}
+                                        className={cardClass}
+                                        onClick={() => registerAnswer(index)}
+                                        disabled={answered}
                                     >
-                                        <div className={cardClass}>
-                                            <div className={styles.optionLetter}>
-                                                {String.fromCharCode(65 + index)}
-                                            </div>
-                                            <div style={{ flex: 1 }}>
-                                                <p className={styles.optionText}>{opt}</p>
-                                            </div>
-                                            <span className={`material-symbols-outlined ${iconClass}`}>{iconText}</span>
-                                        </div>
-                                    </label>
+                                        <span className={styles.optionLetter}>{String.fromCharCode(65 + index)}</span>
+                                        <span className={styles.optionText}>{opt}</span>
+                                        {iconText && (
+                                            <span className={`material-symbols-outlined ${styles.statusIcon}`}>{iconText}</span>
+                                        )}
+                                    </button>
                                 );
                             })}
                         </div>
 
-                        {/* Feedback Box — only render when answered with a result */}
-                        {answered && result !== null && (
-                            <div className={`${styles.feedbackBox} ${result === 'correct' ? styles.correctFeedback : styles.wrongFeedback}`}>
-                                <div className={styles.feedbackIconWrapper}>
-                                    <span
-                                        className="material-symbols-outlined"
-                                        style={{ color: result === 'correct' ? 'var(--primary)' : '#ef4444', fontWeight: 'bold', fontSize: '1.5rem' }}
-                                    >
-                                        {result === 'correct' ? 'check_circle' : 'error'}
+                        {answered && result && (
+                            <div
+                                ref={feedbackRef}
+                                className={`${styles.feedbackBox} ${result.correct ? styles.correctFeedback : styles.wrongFeedback}`}
+                            >
+                                <h4 className={styles.feedbackTitle}>
+                                    <span className="material-symbols-outlined">
+                                        {result.correct ? 'check_circle' : 'info'}
                                     </span>
-                                </div>
-                                <div>
-                                    <h4 className={styles.feedbackTitle}>
-                                        {result === 'correct' ? 'Correto! +20 pontos' : 'Incorreto.'}
-                                    </h4>
-                                    <p className={styles.feedbackText}>{currentQ.feedback}</p>
-                                </div>
+                                    {result.correct
+                                        ? `Correto! +${result.points} pontos`
+                                        : selectedIndex === null
+                                            ? 'Tempo esgotado'
+                                            : 'Não foi dessa vez'}
+                                </h4>
+                                <p className={styles.feedbackText}>{currentQ.feedback}</p>
+                                <button type="button" className={styles.nextButton} onClick={goToNext}>
+                                    {isLast ? 'Ver resultado' : 'Próxima pergunta'}
+                                    <span className="material-symbols-outlined">arrow_forward</span>
+                                </button>
                             </div>
                         )}
                     </div>

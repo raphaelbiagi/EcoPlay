@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useGameState } from '@/hooks/useGameState';
 import { useSocket } from '@/hooks/useSocket';
 import { PHASE_CONFIG } from '@/lib/constants';
+import { getPlayerId } from '@/lib/player';
 import Header from '@/components/ui/Header';
 import ProgressTracker from '@/components/ui/ProgressTracker';
 import ScoreCard from '@/components/ui/ScoreCard';
@@ -38,164 +39,108 @@ function GameContent() {
 
     const { ranking, isConnected, joinGame, sendScore, finishGame } = useSocket();
 
+    const [playerId, setPlayerId] = useState('');
     const [scoreFeedback, setScoreFeedback] = useState('');
     const [extraValue, setExtraValue] = useState(PHASE_CONFIG[1].extraValue);
-    const [showTransition, setShowTransition] = useState(false);
-    const [transitionPhase, setTransitionPhase] = useState(1);
+    // A fase só começa (e o cronômetro só corre) depois que a pessoa toca em "Começar"
+    const [showIntro, setShowIntro] = useState(true);
     const scoreRef = useRef(0);
+    const scoreTimerRef = useRef(null);
 
-    // Join game on mount
+    // Entra no jogo ao abrir a página
     useEffect(() => {
-        if (gameState === 'start') {
-            startGame();
-            joinGame(playerName);
-        }
+        setPlayerId(getPlayerId());
+        startGame();
+        joinGame(playerName);
     }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // Sync score to server via ref (avoids stale closures)
+    // Envia a pontuação ao servidor a cada mudança
     useEffect(() => {
         scoreRef.current = score;
-        if (score > 0) {
-            sendScore(score);
-        }
+        if (score > 0) sendScore(score);
     }, [score, sendScore]);
-
-    const handleTransitionFinish = useCallback(() => {
-        setShowTransition(false);
-    }, []);
 
     const handleScore = useCallback((points) => {
         updateScore(points);
-        setScoreFeedback(`+${points}pts`);
-        setTimeout(() => setScoreFeedback(''), 2000);
+        setScoreFeedback(`+${points}`);
+        clearTimeout(scoreTimerRef.current);
+        scoreTimerRef.current = setTimeout(() => setScoreFeedback(''), 1500);
     }, [updateScore]);
 
     const handleComplete = useCallback(() => {
-        const nextP = currentPhase + 1;
-        if (nextP > 3) {
+        if (currentPhase >= 3) {
             endGame();
-            // Score is already synced via useEffect, just signal finish
-            finishGame();
-        } else {
-            // Show transition for next phase
-            setTransitionPhase(nextP);
-            setShowTransition(true);
-            setTimeout(() => {
-                nextPhase();
-                setExtraValue(PHASE_CONFIG[nextP]?.extraValue || '');
-            }, 1500);
+            // Pequeno atraso para o último ponto ser somado antes de fechar
+            setTimeout(() => finishGame(scoreRef.current), 50);
+            return;
         }
+        const nextP = currentPhase + 1;
+        setExtraValue(PHASE_CONFIG[nextP]?.extraValue || '');
+        setShowIntro(true);
+        nextPhase();
     }, [currentPhase, nextPhase, endGame, finishGame]);
 
-    const handleUpdateExtra = useCallback((value) => {
-        setExtraValue(value);
-    }, []);
+    const handleUpdateExtra = useCallback((value) => setExtraValue(value), []);
 
-    const handleRestart = useCallback(() => {
+    const handlePlayAgain = useCallback(() => {
+        resetGame();
+        setExtraValue(PHASE_CONFIG[1].extraValue);
+        setShowIntro(true);
+        startGame();
+        joinGame(playerName);
+        window.scrollTo(0, 0);
+    }, [resetGame, startGame, joinGame, playerName]);
+
+    const handleHome = useCallback(() => {
         resetGame();
         router.push('/');
     }, [resetGame, router]);
 
-    // End screen
     if (gameState === 'ended') {
         return (
             <>
-                <div className="bg-decorations">
-                    <div className="icon">
-                        <span className="material-symbols-outlined" style={{ fontSize: '120px' }}>park</span>
-                    </div>
-                    <div className="icon">
-                        <span className="material-symbols-outlined" style={{ fontSize: '150px' }}>solar_power</span>
-                    </div>
-                </div>
-                <FeedbackToast feedbacks={feedbacks} />
-                <EndScreen score={score} onRestart={handleRestart} />
-                <FloatingRanking ranking={ranking} currentPlayerName={playerName} />
+                <Header variant="game" playerName={playerName} isConnected={isConnected} />
+                <EndScreen
+                    score={score}
+                    ranking={ranking}
+                    playerId={playerId}
+                    onPlayAgain={handlePlayAgain}
+                    onHome={handleHome}
+                />
             </>
         );
     }
 
     const config = PHASE_CONFIG[currentPhase] || PHASE_CONFIG[1];
+    const phaseProps = {
+        onScore: handleScore,
+        onFeedback: showFeedback,
+        onComplete: handleComplete,
+        onUpdateExtra: handleUpdateExtra,
+    };
 
     return (
         <>
-            {/* Phase Transition Overlay */}
-            {showTransition && (
-                <PhaseTransition phase={transitionPhase} onFinish={handleTransitionFinish} />
-            )}
+            {showIntro && <PhaseTransition phase={currentPhase} onStart={() => setShowIntro(false)} />}
 
             <FeedbackToast feedbacks={feedbacks} />
-            <Header variant="game" />
+            <Header variant="game" playerName={playerName} isConnected={isConnected}>
+                <FloatingRanking ranking={ranking} playerId={playerId} />
+            </Header>
 
             <main className={styles.main}>
-                {/* Status Row */}
                 <div className={styles.statusGrid}>
-                    <ProgressTracker
-                        phaseNumber={currentPhase}
-                        title={config.title}
-                        progress={progress}
-                    />
+                    <ProgressTracker phaseNumber={currentPhase} title={config.title} progress={progress} />
                     <div className={styles.cardsRow}>
-                        <ScoreCard label="Pontuação" value={score} feedback={scoreFeedback} />
+                        <ScoreCard label="Pontos" value={score} feedback={scoreFeedback} />
                         <ScoreCard label={config.extraLabel} value={extraValue} />
                     </div>
                 </div>
 
-                {/* Phase Area */}
                 <div className={styles.phaseArea}>
-                    {currentPhase === 1 && (
-                        <RecyclingPhase
-                            onScore={handleScore}
-                            onFeedback={showFeedback}
-                            onComplete={handleComplete}
-                            onUpdateExtra={handleUpdateExtra}
-                        />
-                    )}
-                    {currentPhase === 2 && (
-                        <EnergyPhase
-                            onScore={handleScore}
-                            onFeedback={showFeedback}
-                            onComplete={handleComplete}
-                            onUpdateExtra={handleUpdateExtra}
-                        />
-                    )}
-                    {currentPhase === 3 && (
-                        <QuizPhase
-                            onScore={handleScore}
-                            onFeedback={showFeedback}
-                            onComplete={handleComplete}
-                            onUpdateExtra={handleUpdateExtra}
-                        />
-                    )}
-                </div>
-
-                {/* Floating Ranking */}
-                <FloatingRanking ranking={ranking} currentPlayerName={playerName} />
-
-                {/* Controls Footer */}
-                <div className={styles.controls}>
-                    <div className={styles.controlButtons}>
-                        <button className={styles.controlBtn}>
-                            <span className="material-symbols-outlined">pause</span> Pausar
-                        </button>
-                        <button className={styles.controlBtn}>
-                            <span className="material-symbols-outlined">volume_up</span>
-                        </button>
-                    </div>
-                    <div className={styles.healthSection}>
-                        <div className={styles.hearts}>
-                            <div className={styles.heart}>
-                                <span className="material-symbols-outlined">favorite</span>
-                            </div>
-                            <div className={styles.heart}>
-                                <span className="material-symbols-outlined">favorite</span>
-                            </div>
-                            <div className={styles.heart}>
-                                <span className="material-symbols-outlined">favorite</span>
-                            </div>
-                        </div>
-                        <p className={styles.healthLabel}>PLANETA SAUDÁVEL</p>
-                    </div>
+                    {!showIntro && currentPhase === 1 && <RecyclingPhase {...phaseProps} />}
+                    {!showIntro && currentPhase === 2 && <EnergyPhase {...phaseProps} />}
+                    {!showIntro && currentPhase === 3 && <QuizPhase {...phaseProps} />}
                 </div>
             </main>
         </>

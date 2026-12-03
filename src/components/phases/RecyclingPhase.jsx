@@ -1,32 +1,33 @@
 'use client';
 
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { recyclingItems, binData } from '@/lib/gameData';
-import { POINTS, RECYCLING_TIMER_SECONDS } from '@/lib/constants';
+import { recyclingItems, binData, shuffle } from '@/lib/gameData';
+import { POINTS, RECYCLING_TIMER_SECONDS, RECYCLING_ITEMS_PER_GAME } from '@/lib/constants';
 import styles from './RecyclingPhase.module.css';
 
+const binLabel = Object.fromEntries(binData.map((b) => [b.type, b.label]));
+
 export default function RecyclingPhase({ onScore, onFeedback, onComplete, onUpdateExtra }) {
-    const [pool] = useState(() =>
-        [...recyclingItems].sort(() => Math.random() - 0.5)
-    );
+    const [pool] = useState(() => shuffle(recyclingItems).slice(0, RECYCLING_ITEMS_PER_GAME));
     const [currentIndex, setCurrentIndex] = useState(0);
-    const [selectedId, setSelectedId] = useState(null);
     const [dragOverBin, setDragOverBin] = useState(null);
+    const [flashBin, setFlashBin] = useState(null); // { type, ok }
     const [timeLeft, setTimeLeft] = useState(RECYCLING_TIMER_SECONDS);
     const [recycledCount, setRecycledCount] = useState(0);
+    const [lastTip, setLastTip] = useState(null);
     const timerRef = useRef(null);
     const completedRef = useRef(false);
+    const timeLeftRef = useRef(RECYCLING_TIMER_SECONDS);
+    const recycledRef = useRef(0);
 
     const currentItem = pool[currentIndex] || null;
 
-    // Update the extra card display with time
     useEffect(() => {
-        if (onUpdateExtra) {
-            onUpdateExtra(timeLeft + 's');
-        }
+        timeLeftRef.current = timeLeft;
+        onUpdateExtra?.(`${timeLeft}s`);
     }, [timeLeft, onUpdateExtra]);
 
-    // Timer
+    // Cronômetro
     useEffect(() => {
         timerRef.current = setInterval(() => {
             setTimeLeft((prev) => {
@@ -35,7 +36,7 @@ export default function RecyclingPhase({ onScore, onFeedback, onComplete, onUpda
                     if (!completedRef.current) {
                         completedRef.current = true;
                         setTimeout(() => {
-                            onFeedback(`Tempo esgotado! Você reciclou ${recycledCount} itens.`, 'success');
+                            onFeedback(`Tempo esgotado! ${recycledRef.current} itens separados.`, 'success');
                             onComplete();
                         }, 0);
                     }
@@ -44,128 +45,119 @@ export default function RecyclingPhase({ onScore, onFeedback, onComplete, onUpda
                 return prev - 1;
             });
         }, 1000);
-
         return () => clearInterval(timerRef.current);
-    }, [onFeedback, onComplete, recycledCount]);
+    }, [onFeedback, onComplete]);
 
-    const handleDrop = useCallback((itemId, binType) => {
+    const handleDrop = useCallback((binType) => {
         if (completedRef.current || !currentItem) return;
-        if (currentItem.id !== itemId) return;
 
         if (currentItem.type === binType) {
             onScore(POINTS.RECYCLING_CORRECT);
-            onFeedback('Correto! +10 pontos', 'success');
-            const newCount = recycledCount + 1;
-            setRecycledCount(newCount);
-            setSelectedId(null);
+            onFeedback(`Correto! +${POINTS.RECYCLING_CORRECT}`, 'success');
+            setFlashBin({ type: binType, ok: true });
+            setLastTip({ ok: true, item: currentItem });
+            recycledRef.current += 1;
+            setRecycledCount(recycledRef.current);
 
             const nextIdx = currentIndex + 1;
+            setCurrentIndex(nextIdx);
             if (nextIdx >= pool.length) {
-                // All items recycled!
                 completedRef.current = true;
                 clearInterval(timerRef.current);
-                onFeedback('Todos os itens reciclados! Fase Concluída!', 'success');
-                setTimeout(() => onComplete(), 500);
-            } else {
-                setCurrentIndex(nextIdx);
+                const bonus = timeLeftRef.current * POINTS.TIME_BONUS_PER_SECOND;
+                if (bonus > 0) onScore(bonus);
+                onFeedback(`Tudo separado! Bônus de tempo: +${bonus}`, 'success');
+                setTimeout(() => onComplete(), 1800);
             }
         } else {
-            onFeedback('Lixeira incorreta. Tente novamente.', 'error');
-            setSelectedId(null);
+            setFlashBin({ type: binType, ok: false });
+            onFeedback(`${currentItem.name} não vai em ${binLabel[binType]}. Tente de novo.`, 'error');
         }
-    }, [currentItem, currentIndex, pool, recycledCount, onScore, onFeedback, onComplete]);
+        setTimeout(() => setFlashBin(null), 450);
+    }, [currentItem, currentIndex, pool, onScore, onFeedback, onComplete]);
 
-    const handleDragStart = (e, itemId) => {
-        e.dataTransfer.setData('text/plain', itemId);
-    };
-
-    const handleBinDragOver = (e) => {
-        e.preventDefault();
-    };
-
+    // Arrastar (computador) — no celular basta tocar no coletor
+    const handleDragStart = (e) => e.dataTransfer.setData('text/plain', currentItem?.id || '');
     const handleBinDrop = (e, binType) => {
         e.preventDefault();
         setDragOverBin(null);
-        const draggedId = e.dataTransfer.getData('text/plain');
-        handleDrop(draggedId, binType);
-    };
-
-    const handleItemClick = (itemId) => {
-        setSelectedId(selectedId === itemId ? null : itemId);
-    };
-
-    const handleBinClick = (binType) => {
-        if (selectedId && currentItem) {
-            handleDrop(currentItem.id, binType);
-        }
+        handleDrop(binType);
     };
 
     return (
         <div className={styles.container}>
             <div className={styles.arena}>
-                {/* Timer Bar */}
                 <div className={styles.timerBar}>
-                    <div className={styles.timerInfo}>
-                        <span className="material-symbols-outlined" style={{ color: 'var(--primary)' }}>timer</span>
-                        <span className={styles.timerText}>{timeLeft}s</span>
-                    </div>
                     <div className={styles.timerTrack}>
                         <div
-                            className={styles.timerFill}
+                            className={`${styles.timerFill} ${timeLeft <= 10 ? styles.timerDanger : ''}`}
                             style={{ width: `${(timeLeft / RECYCLING_TIMER_SECONDS) * 100}%` }}
                         />
                     </div>
                     <span className={styles.itemCount}>
-                        {recycledCount}/{pool.length} reciclados
+                        {recycledCount}/{pool.length}
                     </span>
                 </div>
 
-                {/* Single Draggable Item */}
                 <div className={styles.itemsZone}>
+                    {!currentItem && (
+                        <div className={styles.doneBadge}>
+                            <span className="material-symbols-outlined">task_alt</span>
+                            Tudo separado!
+                        </div>
+                    )}
                     {currentItem && (
                         <div
                             key={currentItem.id}
-                            className={`${styles.draggableItem} ${selectedId === currentItem.id ? styles.selected : ''}`}
+                            className={styles.draggableItem}
                             draggable
-                            onDragStart={(e) => handleDragStart(e, currentItem.id)}
-                            onClick={() => handleItemClick(currentItem.id)}
+                            onDragStart={handleDragStart}
                         >
                             <div className={styles.itemCard}>
-                                <div className={styles.itemCardHoverOverlay} />
-                                <span className={styles.itemEmoji}>{currentItem.icon}</span>
+                                <span className={styles.itemEmoji} aria-hidden="true">{currentItem.icon}</span>
                             </div>
-                            <div className={styles.itemLabel}>
-                                <span className="material-symbols-outlined">touch_app</span>
-                                {currentItem.name}
-                            </div>
+                            <div className={styles.itemLabel}>{currentItem.name}</div>
                         </div>
                     )}
+                    <p className={styles.hint}>Toque no coletor correto</p>
                 </div>
 
-                {/* Recycling Bins */}
                 <div className={styles.binsGrid}>
-                    {binData.map((bin) => (
-                        <div
-                            key={bin.type}
-                            className={styles.bin}
-                            onClick={() => handleBinClick(bin.type)}
-                            onDragOver={handleBinDragOver}
-                            onDragEnter={() => setDragOverBin(bin.type)}
-                            onDragLeave={() => setDragOverBin(null)}
-                            onDrop={(e) => handleBinDrop(e, bin.type)}
-                        >
-                            <div
-                                className={`${styles.binInner} ${dragOverBin === bin.type ? styles.dragOver : ''}`}
-                                style={{ backgroundColor: bin.color }}
+                    {binData.map((bin) => {
+                        let cls = styles.binInner;
+                        if (dragOverBin === bin.type) cls += ` ${styles.dragOver}`;
+                        if (flashBin?.type === bin.type) cls += ` ${flashBin.ok ? styles.flashOk : styles.flashWrong}`;
+                        return (
+                            <button
+                                key={bin.type}
+                                type="button"
+                                className={styles.bin}
+                                onClick={() => handleDrop(bin.type)}
+                                onDragOver={(e) => e.preventDefault()}
+                                onDragEnter={() => setDragOverBin(bin.type)}
+                                onDragLeave={() => setDragOverBin(null)}
+                                onDrop={(e) => handleBinDrop(e, bin.type)}
+                                aria-label={`Coletor ${bin.label}`}
                             >
-                                <span className={`material-symbols-outlined ${styles.binIcon}`}>{bin.icon}</span>
-                                <div className={styles.binWatermark}>
-                                    <span>{bin.type}</span>
-                                </div>
-                                <p className={styles.binLabel}>{bin.label}</p>
-                            </div>
-                        </div>
-                    ))}
+                                <span className={cls} style={{ backgroundColor: bin.color }}>
+                                    <span className={`material-symbols-outlined ${styles.binIcon}`}>{bin.icon}</span>
+                                    <span className={styles.binLabel}>{bin.label}</span>
+                                </span>
+                            </button>
+                        );
+                    })}
+                </div>
+
+                <div className={styles.tipBox} aria-live="polite">
+                    <span className="material-symbols-outlined">lightbulb</span>
+                    {lastTip ? (
+                        <p>
+                            <strong>{lastTip.item.name}: </strong>
+                            {lastTip.item.tip}
+                        </p>
+                    ) : (
+                        <p>Acerte o coletor para ver uma dica prática sobre o item.</p>
+                    )}
                 </div>
             </div>
         </div>

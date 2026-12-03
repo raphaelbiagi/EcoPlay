@@ -1,4 +1,4 @@
-// File: C:\Users\Raphael\Documents\EcoPlay\src\app\game\page.js
+// File: C:\Users\Raphael\Documents\Projetos\EcoPlay\src\app\game\page.js
 import * as entry from '../../../../src/app/game/page.js'
 import type { ResolvingMetadata, ResolvingViewport } from 'next/dist/lib/metadata/types/metadata-interface.js'
 

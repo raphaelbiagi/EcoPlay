@@ -5,7 +5,7 @@ export default function ProgressTracker({ phaseNumber, title, progress }) {
         <div className={styles.container}>
             <div className={styles.topRow}>
                 <div>
-                    <p className={styles.subtitle}>Nível {phaseNumber}</p>
+                    <p className={styles.subtitle}>Fase {phaseNumber} de 3</p>
                     <h2 className={styles.title}>{title}</h2>
                 </div>
                 <span className={styles.progressPercent}>{progress}%</span>

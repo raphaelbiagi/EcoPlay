@@ -19,7 +19,7 @@ export function useGameState() {
         setFeedbacks((prev) => [...prev, { id, message, type }]);
         setTimeout(() => {
             setFeedbacks((prev) => prev.filter((f) => f.id !== id));
-        }, 1500);
+        }, 2000);
     }, []);
 
     const nextPhase = useCallback(() => {

@@ -9,8 +9,16 @@ const montserrat = Montserrat({
 });
 
 export const metadata = {
-    title: 'EcoPlay - Educação Sustentável Interativa',
-    description: 'Transformando o futuro através do aprendizado sustentável. Aprenda sobre reciclagem, economia de energia e sustentabilidade de forma divertida e interativa.',
+    title: 'EcoPlay - Sustentabilidade começa em casa',
+    description:
+        'Jogo interativo de educação em sustentabilidade para adultos: resíduos, energia, água e o clima hoje, com ranking ao vivo.',
+};
+
+export const viewport = {
+    width: 'device-width',
+    initialScale: 1,
+    viewportFit: 'cover',
+    themeColor: '#102215',
 };
 
 export default function RootLayout({ children }) {

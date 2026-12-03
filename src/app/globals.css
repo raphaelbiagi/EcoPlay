@@ -2,6 +2,8 @@
 :root {
     --primary: #13ec49;
     --primary-rgb: 19, 236, 73;
+    /* Verde mais escuro para textos sobre fundo claro (contraste legível) */
+    --primary-dark: #0a8f2c;
     --bg-light: #f6f8f6;
     --bg-dark: #102215;
     --recycling-paper: #0056b3;
@@ -38,9 +40,14 @@
     font-family: 'Montserrat', sans-serif;
 }
 
+html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+}
+
 html,
 body {
-    height: 100%;
+    min-height: 100%;
 }
 
 body {
@@ -52,7 +59,22 @@ body {
     display: flex;
     flex-direction: column;
     min-height: 100vh;
+    min-height: 100dvh;
     position: relative;
+}
+
+button,
+a,
+[role='button'] {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    font-family: inherit;
+}
+
+button:focus-visible,
+a:focus-visible {
+    outline: 3px solid rgba(var(--primary-rgb), 0.6);
+    outline-offset: 2px;
 }
 
 a {
@@ -107,12 +129,25 @@ a {
 /* ===== Feedback Toast Container ===== */
 .feedback-container {
     position: fixed;
-    top: 5rem;
-    left: 1rem;
-    width: auto;
-    max-width: 300px;
+    top: 4.25rem;
+    left: 50%;
+    transform: translateX(-50%);
+    width: calc(100% - 1.5rem);
+    max-width: 360px;
     z-index: 9999;
     pointer-events: none;
+    display: flex;
+    justify-content: center;
+}
+
+@media (min-width: 768px) {
+    .feedback-container {
+        top: 5rem;
+        left: 1rem;
+        transform: none;
+        width: auto;
+        justify-content: flex-start;
+    }
 }
 
 .feedback-msg {
@@ -122,11 +157,12 @@ a {
     font-weight: 600;
     text-align: left;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
-    animation: slideDown 0.3s ease, fadeOut 0.3s ease 1s forwards;
+    animation: slideDown 0.3s ease, fadeOut 0.3s ease 1.6s forwards;
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    font-size: 0.8125rem;
+    font-size: 0.875rem;
+    line-height: 1.35;
     backdrop-filter: blur(8px);
 }
 

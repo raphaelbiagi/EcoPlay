@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "ecoplay",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["server.js", "--prod"],
+      "port": 3000
+    }
+  ]
+}
